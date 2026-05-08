@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CYBER-GUARD V2.0 TERMINAL</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+               
+        :root { --main: #00ff41; --bg: #0a0a0a; --card: #151515; --danger: #ff3e3e; }
+        body { background: var(--bg); color: var(--main); font-family: 'Courier New', monospace; padding: 20px; margin: 0; }
+        .grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; }
+        .card { background: var(--card); border: 2px solid var(--main); padding: 15px; border-radius: 8px; margin-bottom: 15px; box-shadow: 0 0 15px rgba(0,255,65,0.2); }
+        .camera-container { width: 100%; height: 250px; background: #000; border: 1px solid #333; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; overflow: hidden; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; color: var(--main); }
+        th, td { border: 1px solid var(--main); padding: 10px; text-align: center; }
+        th { background: #111; }
+        .alert-active { border-color: var(--danger) !important; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0px var(--danger); } 50% { box-shadow: 0 0 20px var(--danger); } 100% { box-shadow: 0 0 0px var(--danger); } }
+        input, button { background: #000; color: var(--main); border: 1px solid var(--main); padding: 10px; margin: 5px 0; width: 90%; }
+        button { cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button:hover { background: var(--main); color: #000; }
+        #logList { height: 150px; overflow-y: auto; background: #050505; padding: 10px; border: 1px solid #333; font-size: 0.85em; line-height: 1.6; }
+        .btn-action { background: var(--main); color: #000; border: none; padding: 5px 10px; cursor: pointer; width: auto !important; }
+        ul { list-style: none; padding: 0; }
+        li { margin-bottom: 8px; border-bottom: 1px solid #222; padding-bottom: 5px; color: #fff; }
+    </style>
+</head>
+<body>
+
+    <h2 style="text-align: center; text-shadow: 0 0 10px var(--main);">CYBER-GUARD V2.0 TERMINAL</h2>
+
+    <div class="grid">
+        <div>
+            <div class="card" id="monitorCard">
+                <h3><i class="fa-solid fa-video"></i> البث المباشر</h3>
+                <div class="camera-container">
+                    <img id="streamImg" src="/stream" style="max-height: 100%;" onerror="this.src='https://via.placeholder.com/400x300?text=System+Ready+V2.0'">
+                </div>
+                <div style="display: flex; justify-content: space-around; text-align: center; font-weight: bold;">
+                    <div>الحركة<br><span id="pirVal" style="color: #fff;">آمن</span></div>
+                    <div>الغاز/الدخان<br><span id="gasVal" style="color: #fff;">آمن</span></div>
+                    <div>الأجهزة القريبة<br><span id="countVal" style="color: #fff;">0</span></div>
+                </div>
+                <button onclick="sendAlarm()" style="background: var(--danger); color: white; border: none; margin-top: 15px; width: 100%;">إطلاق الإنذار يدويًا</button>
+            </div>
+
+            <div class="card">
+                <h3><i class="fa-solid fa-microchip"></i> تحليل أجهزة الـ Sniffer (اختر الموظفين)</h3>
+                <table>
+                    <thead><tr><th>ID الجهاز (MAC)</th><th>الحالة</th><th>الإجراء</th></tr></thead>
+                    <tbody id="snifferList"></tbody>
+                    </table>
+            </div>
+            <div class="card">
+                <h3><i class="fa-solid fa-history"></i> سجل الأدلة الجنائية (Audit Log)</h3>
+                <div id="logList">
+                    <p style="color: #666;">[System Initialized] - جاري مراقبة المنطقة...</p>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="card">
+                <h3><i class="fa-solid fa-users"></i> الموظفين المعتمدين</h3>
+                <ul id="staffList">
+                    <li><i class="fa-solid fa-circle-check" style="color: var(--main);"></i> يوسف فرج (Admin)</li>
+                </ul>
+            </div>
+
+            <div class="card">
+                <h3><i class="fa-solid fa-shield-halved"></i> إعدادات الأمان</h3>
+                <label>الحد الأقصى للأشخاص (Capacity):</label><br>
+                <input type="number" id="maxCap" value="3" onchange="checkCapacity()" style="width: 60px;">
+            </div>
+
+            <div class="card">
+                <h3><i class="fa-solid fa-wifi"></i> إعدادات شبكة الواي فاي</h3>
+                <input type="text" id="ssid_val" placeholder="اسم الشبكة">
+                <input type="password" id="pass_val" placeholder="كلمة السر">
+                <button type="button" onclick="saveWifi()" style="background: white; color: black;">حفظ وإعادة تشغيل الجهاز</button>
+                <p id="wifiStatus" style="font-size: 0.7em; text-align: center; margin-top: 5px;"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCyxX6pZWarwWR5FdT9WxkR-lqyb071V2g",
+            authDomain: "cyber-guard-c4e8f.firebaseapp.com",
+            databaseURL: "https://cyber-guard-c4e8f-default-rtdb.firebaseio.com",
+            projectId: "cyber-guard-c4e8f",
+            storageBucket: "cyber-guard-c4e8f.firebasestorage.app",
+            messagingSenderId: "556783772507",
+            appId: "1:556783772507:web:3116489be8c74ba22d707e",
+            measurementId: "G-CQC6DPL3XZ"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let approvedStaff = [];
+        let currentIntruders = 0;
+
+        function logEvent(msg) {
+            const list = document.getElementById('logList');
+            const now = new Date().toLocaleTimeString();
+            list.innerHTML = "<p style='margin:2px 0;'>[" + now + "] - " + msg + "</p>" + list.innerHTML;
+        }
+
+        // الوظيفة الجديدة لزرار الواي فاي
+        function saveWifi() {
+            const s = document.getElementById('ssid_val').value;
+            const p = document.getElementById('pass_val').value;
+            if(!s || !p) { alert("من فضلك اكتب البيانات"); return; }
+            db.ref('settings/wifi').set({ ssid: s, pass: p, time: Date.now() })
+            .then(() => { 
+                document.getElementById('wifiStatus').innerText = "تم الحفظ وإرسال الأوامر بنجاح ✅";
+                logEvent("تحديث إعدادات الشبكة بنجاح.");
+            });
+        }
+
+        function sendAlarm() {
+            db.ref('status/manualAlarm').set(true);
+            logEvent("إنذار يدوي من المستخدم!");
+            setTimeout(() => db.ref('status/manualAlarm').set(false), 2000);
+        }
+
+        function addToStaff(mac) {
+            if (!approvedStaff.includes(mac)) {
+                approvedStaff.push(mac);
+                document.getElementById('staffList').innerHTML += "<li><i class='fa-solid fa-circle-check' style='color: #00ff41;'></i> موظف معتمد: " + mac + "</li>";
+                logEvent("تعميد جهاز: " + mac);
+                db.ref('/whitelist').push({ mac: mac, time: Date.now() });
+            }
+        }
+
+        function checkCapacity() {
+            const max = document.getElementById('maxCap').value;
+            const monitor = document.getElementById('monitorCard');
+            if (currentIntruders > max) {
+                monitor.classList.add('alert-active');
+            } else {
+                monitor.classList.remove('alert-active');
+            }
+        }
+        db.ref('/status').on('value', function(snap) {
+            const data = snap.val();
+            if (data) {
+                document.getElementById('pirVal').innerText = data.motion ? "تسلل!!" : "آمن";
+                document.getElementById('gasVal').innerText = data.gas ? "خطر!!" : "آمن";
+                document.getElementById('countVal').innerText = data.intruders || 0;
+                currentIntruders = data.intruders || 0;
+                checkCapacity();
+            }
+        });
+
+        db.ref('/detected_devices').on('value', function(snap) {
+            const tbody = document.getElementById('snifferList');
+            tbody.innerHTML = "";
+            const devices = snap.val();
+            if (devices) {
+                Object.keys(devices).forEach(key => {
+                    const d = devices[key];
+                    if (!approvedStaff.includes(d.mac)) {
+                        tbody.innerHTML += "<tr><td>" + d.mac + "</td><td>نشط</td><td><button class='btn-action' onclick=\"addToStaff('" + d.mac + "')\">تعميد</button></td></tr>";
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>
